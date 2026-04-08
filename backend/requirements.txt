@@ -1,0 +1,36 @@
+# Web framework
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+
+# Database
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0
+alembic==1.14.1
+
+# Auth
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+authlib==1.4.1
+httpx==0.28.1
+python-multipart==0.0.20
+
+# AI Providers
+google-genai==1.1.0
+groq==0.15.0
+
+# NLP & PDF
+spacy==3.8.4
+PyMuPDF==1.25.3
+weasyprint==63.1
+
+# Config
+pydantic-settings==2.7.1
+pydantic[email]==2.10.5
+
+# Testing
+pytest==8.3.4
+pytest-asyncio==0.25.0
+
+# Utilities
+python-dotenv==1.0.1
