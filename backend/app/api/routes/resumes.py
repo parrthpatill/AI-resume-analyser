@@ -1,8 +1,8 @@
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -15,9 +15,12 @@ from app.schemas.resume import (
     CreateVersionRequest,
     ResumeDetailResponse,
     ResumeResponse,
+    ResumeUpdateRequest,
     ResumeVersionResponse,
+    VersionDiffResponse,
 )
 from app.services.auth_service import get_current_user
+from app.services.diff_service import compute_diff
 from app.services.pdf_service import extract_text
 
 router = APIRouter()
@@ -110,6 +113,26 @@ async def get_resume(
     return resume
 
 
+@router.patch("/{resume_id}", response_model=ResumeDetailResponse)
+async def update_resume(
+    resume_id: uuid.UUID,
+    data: ResumeUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Resume).where(Resume.id == resume_id, Resume.user_id == user.id)
+    )
+    resume = result.scalar_one_or_none()
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found")
+
+    resume.name = data.name
+    await db.commit()
+    await db.refresh(resume)
+    return resume
+
+
 @router.delete("/{resume_id}")
 async def delete_resume(
     resume_id: uuid.UUID,
@@ -141,12 +164,31 @@ async def list_versions(
     if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Resume not found")
 
-    versions = await db.execute(
+    ver_result = await db.execute(
         select(ResumeVersion)
         .where(ResumeVersion.resume_id == resume_id)
         .order_by(ResumeVersion.version_num.desc())
     )
-    return versions.scalars().all()
+    versions = ver_result.scalars().all()
+
+    # Batch-fetch latest score per version
+    version_ids = [v.id for v in versions]
+    if version_ids:
+        score_result = await db.execute(
+            select(Score.version_id, func.max(Score.overall_score).label("best_score"))
+            .where(Score.version_id.in_(version_ids))
+            .group_by(Score.version_id)
+        )
+        score_map = {row.version_id: row.best_score for row in score_result}
+    else:
+        score_map = {}
+
+    response = []
+    for v in versions:
+        resp = ResumeVersionResponse.model_validate(v)
+        resp.score = score_map.get(v.id)
+        response.append(resp)
+    return response
 
 
 @router.post("/{resume_id}/versions", response_model=ResumeVersionResponse)
@@ -173,6 +215,18 @@ async def create_version(
     )
     last_ver = ver_result.scalar_one_or_none() or 0
 
+    # Auto-create v1 from current resume state if no versions exist yet
+    if last_ver == 0:
+        initial_version = ResumeVersion(
+            resume_id=resume_id,
+            version_num=1,
+            file_path=resume.file_path,
+            extracted_text=resume.extracted_text,
+            change_note="Initial upload",
+        )
+        db.add(initial_version)
+        last_ver = 1
+
     file_path, text = await _save_pdf(file, user.id)
 
     version = ResumeVersion(
@@ -191,3 +245,48 @@ async def create_version(
     await db.commit()
     await db.refresh(version)
     return version
+
+
+@router.get("/{resume_id}/versions/diff", response_model=VersionDiffResponse)
+async def diff_versions(
+    resume_id: uuid.UUID,
+    from_version: int = Query(..., ge=1),
+    to_version: int = Query(..., ge=1),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # Verify ownership
+    result = await db.execute(
+        select(Resume).where(Resume.id == resume_id, Resume.user_id == user.id)
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Resume not found")
+
+    # Fetch both versions
+    from_result = await db.execute(
+        select(ResumeVersion).where(
+            ResumeVersion.resume_id == resume_id,
+            ResumeVersion.version_num == from_version,
+        )
+    )
+    from_ver = from_result.scalar_one_or_none()
+    if not from_ver:
+        raise HTTPException(status_code=404, detail=f"Version {from_version} not found")
+
+    to_result = await db.execute(
+        select(ResumeVersion).where(
+            ResumeVersion.resume_id == resume_id,
+            ResumeVersion.version_num == to_version,
+        )
+    )
+    to_ver = to_result.scalar_one_or_none()
+    if not to_ver:
+        raise HTTPException(status_code=404, detail=f"Version {to_version} not found")
+
+    diff = compute_diff(from_ver.extracted_text or "", to_ver.extracted_text or "")
+    return VersionDiffResponse(
+        from_version=from_version,
+        to_version=to_version,
+        changes=diff["changes"],
+        stats=diff["stats"],
+    )

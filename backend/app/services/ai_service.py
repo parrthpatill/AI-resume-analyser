@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone
@@ -78,34 +79,42 @@ def _reset_if_new_day():
 async def _call_gemini(system_prompt: str, user_message: str) -> dict:
     from google import genai
 
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
-    response = client.models.generate_content(
-        model="gemini-2.0-flash",
-        contents=user_message,
-        config={
-            "system_instruction": system_prompt,
-            "response_mime_type": "application/json",
-        },
-    )
+    def _sync_call() -> str:
+        client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=user_message,
+            config={
+                "system_instruction": system_prompt,
+                "response_mime_type": "application/json",
+            },
+        )
+        return response.text
+
+    text = await asyncio.to_thread(_sync_call)
     _usage["gemini"] += 1
-    return json.loads(response.text)
+    return json.loads(text)
 
 
 async def _call_groq(system_prompt: str, user_message: str) -> dict:
     from groq import Groq
 
-    client = Groq(api_key=settings.GROQ_API_KEY)
-    response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message},
-        ],
-        response_format={"type": "json_object"},
-        temperature=0.3,
-    )
+    def _sync_call() -> str:
+        client = Groq(api_key=settings.GROQ_API_KEY)
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message},
+            ],
+            response_format={"type": "json_object"},
+            temperature=0.3,
+        )
+        return response.choices[0].message.content
+
+    text = await asyncio.to_thread(_sync_call)
     _usage["groq"] += 1
-    return json.loads(response.choices[0].message.content)
+    return json.loads(text)
 
 
 async def analyze(system_prompt: str, user_message: str) -> dict:

@@ -20,3 +20,4 @@ class ResumeVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     resume: Mapped["Resume"] = relationship(back_populates="versions")
+    scores: Mapped[list["Score"]] = relationship(back_populates="version")

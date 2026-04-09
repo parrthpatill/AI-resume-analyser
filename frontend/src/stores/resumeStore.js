@@ -6,6 +6,9 @@ export const useResumeStore = create((set, get) => ({
   currentResume: null,
   scores: [],
   versions: [],
+  diff: null,
+  isDiffLoading: false,
+  isUploading: false,
   isLoading: false,
 
   fetchResumes: async () => {
@@ -37,6 +40,17 @@ export const useResumeStore = create((set, get) => ({
     return data;
   },
 
+  renameResume: async (id, name) => {
+    const { data } = await api.patch(`/resumes/${id}`, { name });
+    set((state) => ({
+      resumes: state.resumes.map((r) => (r.id === id ? { ...r, name: data.name } : r)),
+      currentResume: state.currentResume?.id === id
+        ? { ...state.currentResume, name: data.name }
+        : state.currentResume,
+    }));
+    return data;
+  },
+
   deleteResume: async (id) => {
     await api.delete(`/resumes/${id}`);
     set((state) => ({
@@ -50,17 +64,45 @@ export const useResumeStore = create((set, get) => ({
   },
 
   uploadVersion: async (id, file, changeNote) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    if (changeNote) formData.append('change_note', changeNote);
-    const { data } = await api.post(`/resumes/${id}/versions`, formData);
-    set((state) => ({ versions: [data, ...state.versions] }));
-    return data;
+    set({ isUploading: true });
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      if (changeNote) formData.append('change_note', changeNote);
+      const { data } = await api.post(`/resumes/${id}/versions`, formData);
+      // Refresh full version list (auto-created v1 may be included)
+      await get().fetchVersions(id);
+      return data;
+    } finally {
+      set({ isUploading: false });
+    }
   },
+
+  fetchDiff: async (resumeId, fromVersion, toVersion) => {
+    set({ isDiffLoading: true, diff: null });
+    try {
+      const { data } = await api.get(`/resumes/${resumeId}/versions/diff`, {
+        params: { from_version: fromVersion, to_version: toVersion },
+      });
+      set({ diff: data, isDiffLoading: false });
+    } catch {
+      set({ isDiffLoading: false });
+    }
+  },
+
+  clearDiff: () => set({ diff: null }),
 
   runGeneralScore: async (id) => {
     const { data } = await api.post(`/scoring/general/${id}`);
     set((state) => ({ scores: [data, ...state.scores] }));
+    return data;
+  },
+
+  runVersionScore: async (resumeId, versionId) => {
+    const { data } = await api.post(`/scoring/general/${resumeId}?version_id=${versionId}`);
+    set((state) => ({ scores: [data, ...state.scores] }));
+    // Refresh versions to update score badges
+    await get().fetchVersions(resumeId);
     return data;
   },
 

@@ -28,5 +28,7 @@ class ScoreResponse(BaseModel):
     ai_feedback: dict
     job_description: str | None
     scored_at: datetime
+    version_id: uuid.UUID | None = None
+    version_num: int | None = None
 
     model_config = {"from_attributes": True}

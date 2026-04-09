@@ -13,6 +13,7 @@ class Score(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     resume_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("resumes.id"), nullable=False, index=True)
+    version_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("resume_versions.id"), nullable=True, index=True)
     job_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     overall_score: Mapped[int] = mapped_column(Integer, nullable=False)
     section_scores: Mapped[dict] = mapped_column(JSONB, default=dict)
@@ -21,3 +22,4 @@ class Score(Base):
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     resume: Mapped["Resume"] = relationship(back_populates="scores")
+    version: Mapped["ResumeVersion | None"] = relationship(back_populates="scores")

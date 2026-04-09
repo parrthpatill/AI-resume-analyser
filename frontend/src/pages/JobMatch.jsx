@@ -91,9 +91,7 @@ export function JobMatch() {
             <div className="space-y-4">
               <Card className="flex flex-col items-center py-8">
                 <h3 className="font-semibold text-text mb-4">Job Match Score</h3>
-                <div className="relative">
-                  <ScoreRing score={result.overall_score} size={160} strokeWidth={10} />
-                </div>
+                <ScoreRing score={result.overall_score} size={160} strokeWidth={10} />
               </Card>
 
               {result.section_scores && Object.keys(result.section_scores).length > 0 && (
@@ -155,21 +153,17 @@ export function JobMatch() {
                 </div>
               )}
 
-              {result.ai_feedback && Object.keys(result.ai_feedback).length > 0 && (
+              {result.ai_feedback?.top_improvements?.length > 0 && (
                 <Card>
                   <h3 className="font-semibold text-text mb-3">AI Recommendations</h3>
-                  <div className="space-y-3">
-                    {Object.entries(result.ai_feedback).map(([section, feedback]) => (
-                      <div key={section}>
-                        <h4 className="text-sm font-medium text-text capitalize mb-1">
-                          {section.replace(/_/g, ' ')}
-                        </h4>
-                        <p className="text-sm text-text-secondary whitespace-pre-wrap">
-                          {typeof feedback === 'string' ? feedback : JSON.stringify(feedback, null, 2)}
-                        </p>
-                      </div>
+                  <ul className="space-y-2">
+                    {result.ai_feedback.top_improvements.map((tip, i) => (
+                      <li key={i} className="flex gap-2 text-sm text-text-secondary">
+                        <span className="text-primary font-semibold shrink-0">{i + 1}.</span>
+                        <span>{tip}</span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </Card>
               )}
             </div>
