@@ -147,12 +147,6 @@ GROQ_API_KEY=
 
 ---
 
-## Screenshots
-
-Add screenshots here.
-
----
-
 ## Author
 
 Parth Patil
